@@ -254,7 +254,8 @@ class RootFileReader:
                     # The copy constructor registers histograms in the current directory.
                     value.SetDirectory(0)
                     r.SetOwnership(value, True)  # pylint: disable=no-member
-            elif hasattr(value, "shape"):
+            elif hasattr(value, "shape") or hasattr(value, "typecode"):
+                # PyROOT 6.30 array views expose typecode but lack shape.
                 value = np.array(value, copy=True)
             values.append(value)
         return values
