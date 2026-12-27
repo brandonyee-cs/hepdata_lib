@@ -794,25 +794,55 @@ class TestRootFileReader(TestCase):
                 self.assertEqual([list(entry) for entry in values], expected)
                 self.assertIsInstance(values[0], entry_type)
 
-    def test_read_tree_histograms(self):
-        """Histogram copies must outlive the file that held the tree."""
+    def test_read_tree_variable_arrays(self):
+        """An empty event must not expose data from another entry."""
         testfile = make_tmp_root_file(testcase=self)
         tree = ROOT.TTree("events", "")  # pylint: disable=no-member
-        spectrum = ROOT.TH1D("spectrum", "", 3, 0, 3)  # pylint: disable=no-member
-        spectrum.SetDirectory(0)
-        tree.Branch("spectrum", spectrum)
-        for count in (3, 8):
-            spectrum.SetBinContent(1, count)
+        count = array("i", [0])
+        energies = array("d", [0, 0])
+        tree.Branch("count", count, "count/I")
+        tree.Branch("energies", energies, "energies[count]/D")
+        expected = [[1.5, 2.5], [], [3.5]]
+        for row in expected:
+            count[0] = len(row)
+            for index, energy in enumerate(row):
+                energies[index] = energy
             tree.Fill()
         tree.Write()
         testfile.Close()
 
         reader = RootFileReader(testfile.GetName())
-        values = reader.read_tree("events", "spectrum")
+        values = reader.read_tree("events", "energies")
         for value in values:
+            self.assertIsInstance(value, np.ndarray)
+        reader.tfile.Close()
+        self.assertEqual([list(entry) for entry in values], expected)
+
+    def test_read_tree_directory_objects(self):
+        """Histogram and graph copies must outlive the file that held the tree."""
+        testfile = make_tmp_root_file(testcase=self)
+        tree = ROOT.TTree("events", "")  # pylint: disable=no-member
+        spectrum = ROOT.TH1D("spectrum", "", 3, 0, 3)  # pylint: disable=no-member
+        graph = ROOT.TGraph2D()  # pylint: disable=no-member
+        spectrum.SetDirectory(0)
+        graph.SetDirectory(0)
+        tree.Branch("spectrum", spectrum)
+        tree.Branch("graph", graph)
+        for count in (3, 8):
+            spectrum.SetBinContent(1, count)
+            graph.SetPoint(0, 1, 2, count)
+            tree.Fill()
+        tree.Write()
+        testfile.Close()
+
+        reader = RootFileReader(testfile.GetName())
+        spectra = reader.read_tree("events", "spectrum")
+        graphs = reader.read_tree("events", "graph")
+        for value in spectra + graphs:
             self.assertFalse(value.GetDirectory())
         reader.tfile.Close()
-        self.assertEqual([value.GetBinContent(1) for value in values], [3, 8])
+        self.assertEqual([value.GetBinContent(1) for value in spectra], [3, 8])
+        self.assertEqual([value.GetZ()[0] for value in graphs], [3, 8])
 
     def test_retrieve_object_failure(self):
         '''Check that retrieve_object fails the way it should.'''

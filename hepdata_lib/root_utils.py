@@ -250,12 +250,13 @@ class RootFileReader:
             # ROOT reuses branch buffers when it loads the next entry.
             if hasattr(type(value), "__cpp_name__"):
                 value = type(value)(value)
-                if isinstance(value, r.TH1):  # pylint: disable=no-member
-                    # The copy constructor registers histograms in the current directory.
+                if isinstance(value, (r.TH1, r.TGraph2D)):  # pylint: disable=no-member
+                    # These copies can register with the current ROOT directory.
+                    # Keep them alive when the file closes.
                     value.SetDirectory(0)
                     r.SetOwnership(value, True)  # pylint: disable=no-member
             elif hasattr(value, "shape") or hasattr(value, "typecode"):
-                # PyROOT 6.30 array views expose typecode but lack shape.
+                # PyROOT 6.24 and 6.30 array views expose typecode but lack shape.
                 value = np.array(value, copy=True)
             values.append(value)
         return values
